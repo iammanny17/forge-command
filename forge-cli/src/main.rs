@@ -24,7 +24,12 @@ enum TopCommand {
         json: bool,
     },
     /// Check a local HTTP service with one HEAD request
+    #[command(
+        arg_required_else_help = true,
+        after_help = "Example: forge ptest http://127.0.0.1:8000/health\nReplace the port and path with those of a service you have running locally."
+    )]
     Ptest {
+        /// Plain HTTP URL using a loopback IP address
         url: String,
         #[arg(long)]
         json: bool,
@@ -34,8 +39,11 @@ enum TopCommand {
         #[arg(long)]
         no_open: bool,
     },
-    /// Open the latest local reports in the browser
+    /// Open your hosted Forge dashboard
     Preview {
+        /// Open detailed local results and sync pending scan summaries
+        #[arg(long)]
+        local: bool,
         #[arg(long)]
         no_open: bool,
     },
@@ -89,7 +97,9 @@ fn main() {
     let result = (|| -> Result<(), String> {
         match &cli.command {
             TopCommand::Login { no_open } => return cmd::login::run(*no_open),
-            TopCommand::Preview { no_open } => return cmd::workflow::preview(*no_open),
+            TopCommand::Preview { local, no_open } => {
+                return cmd::workflow::preview(*local, *no_open)
+            }
             TopCommand::Ptest { url, json } => return cmd::workflow::ptest(url, *json),
             _ => {}
         }

@@ -41,9 +41,10 @@ forge --version`}</code></pre>
     <h2>3. Sign in and scan</h2>
     <p>Open a terminal in the project you want to scan. Run <code>forge login</code>. Your browser opens Forge and returns you to the terminal after sign-in.</p>
     <pre><code>forge login</code></pre>
-    <p>In the same terminal, run the scan and open its results. The local preview may ask you to sign in to the same account.</p>
+    <p>In the same terminal, run a scan and open your hosted dashboard.</p>
     <pre><code>{`forge scan
 forge preview`}</code></pre>
+    <p>Use <code>forge preview --local</code> to view detailed findings and sync queued summaries. Sign in to the same Forge account if the local preview prompts you.</p>
     <p><a href={source}>View source on GitHub</a></p>
   </main>;
 }

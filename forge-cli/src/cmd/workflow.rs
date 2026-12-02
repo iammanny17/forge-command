@@ -1,3 +1,4 @@
+use super::HOSTED_ORIGIN;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -106,10 +107,10 @@ pub fn ptest(raw: &str, json: bool) -> Result<(), String> {
             serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
         );
     } else {
-        println!(
-            "HEAD {} returned HTTP {} in {} ms",
-            report.target, report.status, report.elapsed_ms
-        );
+        crate::ui::reporter::banner("Local HTTP check");
+        println!("  Request   HEAD {}", report.target);
+        println!("  Status    HTTP {}", report.status);
+        println!("  Time      {} ms", report.elapsed_ms);
     }
     Ok(())
 }
@@ -123,7 +124,19 @@ fn local_client(timeout: Duration) -> Result<Client, String> {
         .map_err(|error| error.to_string())
 }
 
-pub fn preview(no_open: bool) -> Result<(), String> {
+pub fn preview(local: bool, no_open: bool) -> Result<(), String> {
+    if local {
+        return local_preview(no_open);
+    }
+    let url = format!("{HOSTED_ORIGIN}/");
+    println!("Forge dashboard: {url}");
+    if !no_open {
+        open_browser(&url);
+    }
+    Ok(())
+}
+
+fn local_preview(no_open: bool) -> Result<(), String> {
     let app = std::env::var_os("FORGE_PREVIEW_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../forge-webapp"));

@@ -3,6 +3,7 @@ pub mod dast;
 pub mod governance;
 pub mod risk;
 pub mod sast;
+mod severity_counts;
 pub mod ui;
 
 use serde::{Deserialize, Serialize};

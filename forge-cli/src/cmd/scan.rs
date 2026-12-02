@@ -1,19 +1,11 @@
 use super::workflow::{report_dir, write_report};
-use crate::{sast, ui, ScanConfig, ScanReport, Severity};
+use crate::severity_counts::SeverityCounts;
+use crate::{sast, ui, ScanConfig, ScanReport};
 use serde::Serialize;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-#[derive(Default, Serialize)]
-struct SeverityCounts {
-    critical: usize,
-    high: usize,
-    medium: usize,
-    low: usize,
-    info: usize,
-}
 
 #[derive(Serialize)]
 struct AuditEntry<'a> {
@@ -56,17 +48,6 @@ fn project_id(dir: &Path, scan_id: &str) -> Result<String, String> {
 fn record(report: &ScanReport) -> Result<(), String> {
     let dir = report_dir();
     let scan_id = new_id()?;
-    let mut severities = SeverityCounts::default();
-    for finding in &report.findings {
-        let count = match finding.severity {
-            Severity::Critical => &mut severities.critical,
-            Severity::High => &mut severities.high,
-            Severity::Medium => &mut severities.medium,
-            Severity::Low => &mut severities.low,
-            Severity::Info => &mut severities.info,
-        };
-        *count += 1;
-    }
     let entry = AuditEntry {
         scan_id: &scan_id,
         project_id: project_id(&dir, &scan_id)?,
@@ -77,7 +58,7 @@ fn record(report: &ScanReport) -> Result<(), String> {
         files_scanned: report.files_scanned,
         files_skipped: report.files_skipped,
         parse_errors: report.parse_errors,
-        severities,
+        severities: SeverityCounts::from_findings(&report.findings),
     };
     write_report(
         &dir.join("scan-audit").join(format!("{scan_id}.json")),

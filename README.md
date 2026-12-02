@@ -70,7 +70,7 @@ to the Supabase database used by Forge. For hosted Supabase, run the SQL in
 that project's SQL Editor or apply it through its migration workflow.
 
 Each completed `forge scan` or `forge run scan` adds an audit record to
-`.forge/scan-audit/`. The signed-in dashboard syncs queued records when opened
+`.forge/scan-audit/`. The signed-in local preview syncs queued records when opened
 and retries while it remains open. Each working directory receives a stable,
 random project ID. Supabase stores that ID, scan time, file counts, and finding
 counts by severity. Source, filenames, target URLs, and finding details stay
@@ -97,8 +97,10 @@ health endpoint you own. Forge sends one HEAD request and records its status
 and timing. The preview reads the latest reports from the project's `.forge/`
 directory. Add that directory to the project's ignore file if you use Git.
 
-The dashboard runs at <http://127.0.0.1:38765>. Stop it with Ctrl-C before
-switching projects. Set `FORGE_PREVIEW_DIR` to the absolute path of
+`forge preview` opens the [hosted dashboard](https://forge-command-demo.vercel.app/)
+and uses your existing browser session. Run `forge preview --local` to open
+detailed results and sync pending summaries. The local preview runs at
+<http://127.0.0.1:38765>. Stop it with Ctrl-C before switching projects. Set `FORGE_PREVIEW_DIR` to the absolute path of
 `forge-webapp` if you move the checkout after installing the CLI.
 
 ## Demo and verification
@@ -107,7 +109,7 @@ From the repository root:
 
 ```sh
 forge scan forge-cli/tests/fixtures/vulnerable_app
-forge preview
+forge preview --local
 cargo test --locked
 npm --prefix forge-webapp run build
 ```

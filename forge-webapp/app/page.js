@@ -46,7 +46,7 @@ export default async function Dashboard() {
       </div>
     </header>
     {local && !connected && <p>Signed in as {user.email}. Run <code>forge login</code> to connect this workspace, or <Link href="/cli-login">continue CLI sign-in</Link>.</p>}
-    {!local && <p>View your synced project summaries and scan history. To sync a project, run <code>forge login</code> and open its local preview.</p>}
+    {!local && <p>View your synced project summaries and scan history. To sync a project, run <code>forge login</code> and <code>forge preview --local</code> in that project.</p>}
     {connected && (report ? <>
       <dl className="metrics">
         <div><dt>Findings</dt><dd>{findings.length}</dd></div>

@@ -1,4 +1,5 @@
 use super::workflow::{open_browser, report_dir, write_report};
+use super::HOSTED_ORIGIN;
 use reqwest::blocking::Client;
 use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
@@ -8,8 +9,6 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
 use url::Url;
-
-const HOSTED: &str = "https://forge-command-demo.vercel.app";
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 struct Account {
@@ -79,7 +78,8 @@ pub fn run(no_open: bool) -> Result<(), String> {
     let state = super::scan::new_id()?;
     let verifier = format!("{}{}", super::scan::new_id()?, super::scan::new_id()?);
     let challenge = hex(digest(&SHA256, verifier.as_bytes()).as_ref());
-    let url = format!("{HOSTED}/cli-auth/start?port={port}&state={state}&challenge={challenge}");
+    let url =
+        format!("{HOSTED_ORIGIN}/cli-auth/start?port={port}&state={state}&challenge={challenge}");
     println!("Sign in to Forge in your browser: {url}");
     if !no_open {
         open_browser(&url);
@@ -110,7 +110,7 @@ pub fn run(no_open: bool) -> Result<(), String> {
         };
         let result = (|| {
             let response = client
-                .post(format!("{HOSTED}/cli-auth/exchange"))
+                .post(format!("{HOSTED_ORIGIN}/cli-auth/exchange"))
                 .header("Content-Type", "application/json")
                 .body(serde_json::json!({ "code": code, "verifier": verifier }).to_string())
                 .send()
