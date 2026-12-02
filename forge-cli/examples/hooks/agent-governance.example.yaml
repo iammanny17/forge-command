@@ -15,5 +15,8 @@ blocked_commands:
   - git push --force
   - curl | sh
   - wget | sh
+  - echo forge-canary-block
 scan_content: true
-rego_policies: []
+rego_policies:
+  - policy.rego
+

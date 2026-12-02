@@ -79,7 +79,7 @@ fn policy_evaluates_rego_file() {
     let rego_path = dir.join("policy.rego");
     std::fs::write(
         &rego_path,
-        "package forge\nimport rego.v1\ndeny contains \"blocked\" if { contains(input.command, \"chmod 777\") }\n",
+        "package forge\nimport rego.v1\ndeny contains \"env\" if { endswith(input.file, \".env\") }\ndeny contains \"blocked\" if { contains(lower(input.command), \"chmod 777\") }\n",
     )
     .unwrap();
     let cfg = GovernanceConfig {

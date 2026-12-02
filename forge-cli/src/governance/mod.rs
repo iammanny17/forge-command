@@ -56,26 +56,27 @@ fn evaluate_rego(
             .map_err(|e| format!("DENY: failed to load Rego policy {policy_path}: {e}"))?;
     }
     let input = serde_json::json!({
-        "file": file.map(|p| p.display().to_string()),
-        "command": command,
-        "content": content,
+        "file": file.map(|p| p.display().to_string()).unwrap_or_default(),
+        "command": command.unwrap_or_default(),
+        "content": content.unwrap_or_default(),
     });
     engine
         .set_input_json(&input.to_string())
         .map_err(|e| format!("DENY: invalid Rego input: {e}"))?;
 
-    if let Ok(val) = engine.eval_rule("data.forge.deny".into()) {
-        match val {
-            regorus::Value::Bool(true) => {
-                return Err("DENY: rejected by OPA Rego policy (data.forge.deny)".into());
-            }
-            regorus::Value::Array(items) if !items.is_empty() => {
-                return Err(format!("DENY: OPA Rego policy violation: {:?}", items));
-            }
-            regorus::Value::Set(items) if !items.is_empty() => {
-                return Err(format!("DENY: OPA Rego policy violation: {:?}", items));
-            }
-            _ => {}
+    match engine.eval_rule("data.forge.deny".into()) {
+        Ok(regorus::Value::Bool(true)) => {
+            return Err("DENY: rejected by OPA Rego policy (data.forge.deny)".into());
+        }
+        Ok(regorus::Value::Array(items)) if !items.is_empty() => {
+            return Err(format!("DENY: OPA Rego policy violation: {:?}", items));
+        }
+        Ok(regorus::Value::Set(items)) if !items.is_empty() => {
+            return Err(format!("DENY: OPA Rego policy violation: {:?}", items));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            return Err(format!("DENY: OPA Rego evaluation error: {e}"));
         }
     }
     if let Ok(regorus::Value::Bool(false)) = engine.eval_rule("data.forge.allow".into()) {

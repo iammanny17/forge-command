@@ -60,6 +60,7 @@ fn is_assignment_or_pair(kind: &str) -> bool {
             | "let_declaration"
             | "field_declaration"
             | "property_declaration"
+            | "init_declarator"
     )
 }
 
