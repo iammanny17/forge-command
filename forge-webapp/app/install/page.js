@@ -15,7 +15,36 @@ function hostedSettings() {
   return `NEXT_PUBLIC_SUPABASE_URL=${config.url}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${config.key}`;
 }
 
-export default function Install() {
+const packages = [
+  ["macOS (Apple silicon)", "macos-arm64"],
+  ["macOS (Intel)", "macos-x64"],
+  ["Linux (x64)", "linux-x64"],
+  ["Windows (x64)", "windows-x64"],
+];
+
+async function releaseDownloads() {
+  try {
+    const response = await fetch("https://api.github.com/repos/iammanny17/forge-command/releases/latest", {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return [];
+    const release = await response.json();
+    if (!/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(release.tag_name) || !Array.isArray(release.assets)) return [];
+    const names = new Set(release.assets.map(asset => asset.name));
+    const base = `${source}/releases/download/${release.tag_name}`;
+    return packages.flatMap(([label, platform]) => {
+      const name = `forge-${platform}.tar.gz`;
+      return names.has(name) && names.has(name + ".sha256") ?
+        [{ label, download: `${base}/${name}`, checksum: `${base}/${name}.sha256` }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export default async function Install() {
+  const downloads = await releaseDownloads();
   return <main className="install">
     <header>
       <div><p className="eyebrow">Project Forge</p><h1>Install Forge CLI</h1></div>
@@ -23,7 +52,15 @@ export default function Install() {
     </header>
     <p>Install from source to scan projects on your computer and sync scan summaries to your Forge account.</p>
 
-    <h2>1. Build the CLI</h2>
+    {downloads.length > 0 && <section aria-label="Prebuilt CLI downloads">
+      <h2>Download a prebuilt CLI</h2>
+      <p>Extract the archive and place the executable on your PATH. You can sign in, scan, and open the hosted dashboard without a Rust toolchain. The optional detailed local preview still uses the source checkout and Node.js.</p>
+      <ul>{downloads.map(({ label, download, checksum }) => <li key={download}>
+        <a href={download}>{label}</a> · <a href={checksum}>SHA-256 checksum</a>
+      </li>)}</ul>
+    </section>}
+
+    <h2>1. Build the CLI from source</h2>
     <p>Install <a href="https://git-scm.com/install/">Git</a> and <a href="https://rustup.rs/">Rust with Cargo</a>, plus the native build tools for your system.</p>
     <pre><code>{`git clone ${source}.git
 cd forge-command

@@ -92,7 +92,7 @@ forge ptest http://127.0.0.1:8000/health
 forge preview
 ```
 
-The HTTP check is optional. Replace the example URL with a running loopback
+The HTTP check is optional. `forge run ptest` is an alias with the same loopback-only behavior. Replace the example URL with a running loopback
 health endpoint you own. Forge sends one HEAD request and records its status
 and timing. The preview reads the latest reports from the project's `.forge/`
 directory. Add that directory to the project's ignore file if you use Git.
@@ -118,3 +118,18 @@ The original Python fixture demo is available at
 [forge-webapp/examples/fixture-demo](forge-webapp/examples/fixture-demo/).
 Run `cargo build --locked` followed by
 `python3 forge-webapp/examples/fixture-demo/server.py` to open it locally.
+
+
+## Release builds
+
+CI runs the Rust tests, strict Clippy, the web build, dependency checks, and a
+local Auth and audit-sync integration test. Push a version tag such as
+`v0.1.0` to build and publish CLI archives for macOS (Apple silicon and Intel),
+Linux x64, and Windows x64. The workflow runs the locked Rust tests on each
+platform and publishes a SHA-256 checksum alongside each archive. A manually
+dispatched workflow produces downloadable workflow artifacts.
+
+The hosted install page shows a download when the latest public GitHub release
+has both the archive and its checksum. A prebuilt CLI supports hosted sign-in,
+source scanning, and the hosted dashboard. The detailed local preview also
+requires the web app checkout and Node.js.

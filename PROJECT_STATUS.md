@@ -108,7 +108,7 @@ Open [Juice Shop](http://127.0.0.1:3001/) and run the following from a second te
 forge ptest http://127.0.0.1:3001/
 ```
 
-Show the returned HTTP status and elapsed time. This is an availability check. Press **Ctrl-C** in the Docker terminal to stop Juice Shop. The startup commands were checked against the local checkout. The Docker build and a complete Juice Shop scan were not performed as part of this handoff.
+Show the returned HTTP status and elapsed time. This is an availability check. Press **Ctrl-C** in the Docker terminal to stop Juice Shop. The startup commands were checked against the checkout. The Docker build and hosted sync were not performed for this run. A complete static scan of the checkout inspected 676 files and reported 39 parse errors, 234 high findings, and one medium finding. The rule matches need review before treating them as confirmed vulnerabilities.
 
 ## Verification completed
 
@@ -117,15 +117,15 @@ Show the returned HTTP status and elapsed time. This is an availability check. P
 - Browser registration, session refresh, CLI authorization, and automatic return for an existing session were exercised with local Auth tests. The installed CLI was also checked against the live hosted sign-in page.
 - Audit queue retention, duplicate-safe retry, and account isolation were tested locally. Production audit objects exist and anonymous reads are denied.
 - A Forge self-scan checked 21 supported files and flagged two expected issues in the bundled vulnerable Python fixture. Rust CLI source was outside that scanner run's coverage.
-- The dependency audit reported no npm advisories at the time. The Rust audit flagged `url 2.5.8` and the unmaintained `unsafe-libyaml`. [URL advisory](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) · [YAML advisory](https://rustsec.org/advisories/RUSTSEC-2024-0449.html)
+- The dependency audit reported no npm advisories at the time. The earlier Rust audit flagged `url 2.5.8` and the unmaintained `unsafe-libyaml`. The current CLI uses `url 2.5.9` and `serde-saphyr`. [URL advisory](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) · [YAML advisory](https://rustsec.org/advisories/RUSTSEC-2024-0449.html)
 
 ## What remains
 
 | Priority | Remaining work |
 | --- | --- |
-| Release readiness | Upgrade the flagged Rust `url` dependency and rerun locked checks. Consolidate or retire the older `forge run ptest` workflow so it has the same loopback-only boundary as the top-level command. |
-| Hosted acceptance test | Confirm real production signup email delivery and complete a fresh account-to-scan walkthrough through the hosted dashboard. Record the expected Juice Shop results from a full local run. |
-| CI and scanner coverage | Add automated Rust, web, dependency, and auth-and-sync checks. Address the existing strict Clippy warning, replace the deprecated YAML parser, and add broader fixtures and Rust source coverage. |
+| Release readiness | The dependency changes and loopback-only command consolidation are implemented. Confirm release workflows pass on GitHub before promoting the first binary release. |
+| Hosted acceptance test | Confirm real production signup email delivery and complete a fresh account-to-scan walkthrough through the hosted dashboard. Confirm that the recorded Juice Shop summary appears under the correct hosted account. |
+| CI and scanner coverage | The CI workflow and strict Clippy fixes are implemented. Add broader fixtures and Rust source coverage. |
 | Distribution | Build and verify standalone CLI packages on clean machines. Publish versioned binaries and checksums, then link them from the Vercel install page. Today's installation is from source. |
 | Product scope | The plan's general-purpose live proxy and enforcement features remain future work. The current hosted app provides accounts, project summaries, and audit history. |
 

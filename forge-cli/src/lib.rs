@@ -126,7 +126,7 @@ pub fn load_cli_config(path: Option<&Path>) -> Result<Config, String> {
 
 fn read_config(path: &Path) -> Option<Result<Config, String>> {
     let result = match std::fs::read_to_string(path) {
-        Ok(contents) => serde_yaml::from_str(&contents)
+        Ok(contents) => serde_saphyr::from_str(&contents)
             .map_err(|error| format!("config {}: {error}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => Err(format!("config {}: {error}", path.display())),

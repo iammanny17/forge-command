@@ -1,0 +1,40 @@
+name: Forge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: forge-webapp/package-lock.json
+      - name: Rust checks
+        run: |
+          rustup update stable
+          rustup toolchain install stable --component rustfmt --component clippy
+          cargo +stable fmt --all -- --check
+          cargo +stable test --locked
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable build --locked
+      - name: Rust dependency audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+      - name: Web build and dependency audit
+        working-directory: forge-webapp
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm run build
+      - name: Local account and audit sync integration
+        run: python3 forge-webapp/tests/scan_audit_integration.py

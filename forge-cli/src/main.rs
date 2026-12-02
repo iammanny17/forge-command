@@ -100,7 +100,10 @@ fn main() {
             TopCommand::Preview { local, no_open } => {
                 return cmd::workflow::preview(*local, *no_open)
             }
-            TopCommand::Ptest { url, json } => return cmd::workflow::ptest(url, *json),
+            TopCommand::Ptest { url, json }
+            | TopCommand::Run {
+                action: RunCommand::Ptest { url, json },
+            } => return cmd::workflow::ptest(url, *json),
             _ => {}
         }
         let cfg = load_cli_config(cli.config.as_deref())?;
@@ -113,8 +116,8 @@ fn main() {
                 action: RunCommand::Scan { path, json },
             } => cmd::scan::run(&path, &cfg.scan, json),
             TopCommand::Run {
-                action: RunCommand::Ptest { url, json },
-            } => cmd::ptest::run(&url, &cfg.dast, json),
+                action: RunCommand::Ptest { .. },
+            } => unreachable!(),
             TopCommand::Grade {
                 action: GradeCommand::Risk { path, json },
             } => cmd::grade::run(&path, &cfg.scan, json),

@@ -1,26 +1,56 @@
 use crate::{Finding, Severity};
 use std::path::Path;
-fn add(
-    out: &mut Vec<Finding>,
-    path: &Path,
-    line: usize,
-    id: &str,
+struct Rule {
+    id: &'static str,
     severity: Severity,
     confidence: f64,
-    title: &str,
-    detail: &str,
-    fix: &str,
-) {
-    out.push(Finding {
-        id: id.into(),
-        severity,
-        confidence,
-        title: title.into(),
-        location: format!("{}:{line}", path.display()),
-        detail: detail.into(),
-        remediation: fix.into(),
-    });
+    title: &'static str,
+    detail: &'static str,
+    fix: &'static str,
 }
+
+impl Rule {
+    fn finding(&self, path: &Path, line: usize) -> Finding {
+        Finding {
+            id: self.id.into(),
+            severity: self.severity,
+            confidence: self.confidence,
+            title: self.title.into(),
+            location: format!("{}:{line}", path.display()),
+            detail: self.detail.into(),
+            remediation: self.fix.into(),
+        }
+    }
+}
+
+const SQL: Rule = Rule {
+    id: "SQL-001",
+    severity: Severity::High,
+    confidence: 0.65,
+    title: "Possible dynamic SQL query",
+    detail:
+        "Query construction may include untrusted input; requires manual data-flow verification.",
+    fix: "Use parameterized SQL queries and bound variables.",
+};
+
+const PROMPT: Rule = Rule {
+    id: "LLM-001",
+    severity: Severity::Medium,
+    confidence: 0.45,
+    title: "Potential untrusted input in privileged prompt",
+    detail: "Untrusted request content appears near privileged prompt construction.",
+    fix: "Separate trusted instructions from untrusted data and validate tool actions.",
+};
+
+const SECRET: Rule = Rule {
+    id: "SEC-001",
+    severity: Severity::High,
+    confidence: 0.55,
+    title: "Possible hard-coded credential",
+    detail: "Credential-like variable assigned a string literal.",
+    fix: "Remove the credential, rotate it if real, and use a secret manager.",
+};
+
 pub fn inspect(path: &Path, line: usize, code: &str, out: &mut Vec<Finding>) {
     let lower = code.to_lowercase();
     // Deliberately narrow heuristics to reduce noisy matches.
@@ -32,7 +62,7 @@ pub fn inspect(path: &Path, line: usize, code: &str, out: &mut Vec<Finding>) {
             || lower.contains("+ req.")
             || lower.contains("+ request."))
     {
-        add(out,path,line,"SQL-001",Severity::High,0.65,"Possible dynamic SQL query","Query construction may include untrusted input; requires manual data-flow verification.","Use parameterized SQL queries and bound variables.");
+        out.push(SQL.finding(path, line));
     }
     if (lower.contains("openai") || lower.contains("messages") || lower.contains("prompt"))
         && (lower.contains("req.body")
@@ -40,17 +70,7 @@ pub fn inspect(path: &Path, line: usize, code: &str, out: &mut Vec<Finding>) {
             || lower.contains("request.json"))
         && (lower.contains("system") || lower.contains("developer"))
     {
-        add(
-            out,
-            path,
-            line,
-            "LLM-001",
-            Severity::Medium,
-            0.45,
-            "Potential untrusted input in privileged prompt",
-            "Untrusted request content appears near privileged prompt construction.",
-            "Separate trusted instructions from untrusted data and validate tool actions.",
-        );
+        out.push(PROMPT.finding(path, line));
     }
     if (lower.contains("api_key") || lower.contains("secret_key") || lower.contains("password"))
         && (code.contains('"') || code.contains('\''))
@@ -63,17 +83,7 @@ pub fn inspect(path: &Path, line: usize, code: &str, out: &mut Vec<Finding>) {
             .or_else(|| code.split_once(':').map(|(_, v)| v.trim()))
             .unwrap_or("");
         if (literal.starts_with('"') || literal.starts_with('\'')) && literal.len() > 10 {
-            add(
-                out,
-                path,
-                line,
-                "SEC-001",
-                Severity::High,
-                0.55,
-                "Possible hard-coded credential",
-                "Credential-like variable assigned a string literal.",
-                "Remove the credential, rotate it if real, and use a secret manager.",
-            );
+            out.push(SECRET.finding(path, line));
         }
     }
 }

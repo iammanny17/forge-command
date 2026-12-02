@@ -1,0 +1,79 @@
+name: Forge CLI release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-15, platform: macos-arm64, executable: forge }
+          - { runner: macos-15-intel, platform: macos-x64, executable: forge }
+          - { runner: ubuntu-24.04, platform: linux-x64, executable: forge }
+          - { runner: windows-2025, platform: windows-x64, executable: forge.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build and smoke-test
+        shell: bash
+        run: |
+          rustup update stable
+          cargo +stable test --locked
+          cargo +stable build --locked --release
+          "./target/release/${{ matrix.executable }}" --version
+      - name: Package and checksum
+        shell: bash
+        env:
+          FORGE_PLATFORM: ${{ matrix.platform }}
+          FORGE_EXECUTABLE: ${{ matrix.executable }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import tarfile
+
+          output = Path("dist")
+          output.mkdir(exist_ok=True)
+          executable = os.environ["FORGE_EXECUTABLE"]
+          archive = output / ("forge-" + os.environ["FORGE_PLATFORM"] + ".tar.gz")
+          with tarfile.open(archive, "w:gz") as bundle:
+              bundle.add(Path("target/release") / executable, arcname=executable)
+              bundle.add("LICENSE")
+          checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+          archive.with_suffix(archive.suffix + ".sha256").write_text(
+              f"{checksum}  {archive.name}\n", encoding="ascii"
+          )
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: forge-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          pattern: forge-*
+          merge-multiple: true
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
