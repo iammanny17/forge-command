@@ -40,7 +40,10 @@ export default async function Dashboard() {
   return <main>
     <header>
       <div><p className="eyebrow">Project Forge</p><h1>{local ? "Security findings" : "Security dashboard"}</h1></div>
-      <form action={signOut}><button className="secondary" title={user.email}>Sign out</button></form>
+      <div className="account-actions">
+        <Link href="/install">Install Forge CLI</Link>
+        <form action={signOut}><button className="secondary" title={user.email}>Sign out</button></form>
+      </div>
     </header>
     {local && !connected && <p>Signed in as {user.email}. Run <code>forge login</code> to connect this workspace, or <Link href="/cli-login">continue CLI sign-in</Link>.</p>}
     {!local && <p>View your synced project summaries and scan history. To sync a project, run <code>forge login</code> and open its local preview.</p>}

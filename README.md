@@ -18,8 +18,8 @@ with. No account email belongs in the environment file.
    the standard confirmation-link template.
 2. Open the web app, choose **Create account**, and confirm your email in
    the same browser you used to register.
-3. In your project, run `forge login`. Sign in with the new account and
-   choose **Authorize CLI**. Forge confirms success in the terminal.
+3. In your project, run `forge login`. Forge opens the hosted site and
+   returns control to your terminal after it verifies the browser session.
 
 If you run the web app independently, set `FORGE_WEB_ORIGIN` to its exact
 origin and allow that origin's `/auth/confirm` URL in Supabase. The CLI
@@ -28,7 +28,7 @@ as the local CLI.
 
 ### Local Auth alternative
 
-From the repository root, with Rust, Node.js 20.9 or newer, npm, and the
+From the repository root, with Rust, Node.js 22 or newer, npm, and the
 Supabase CLI installed:
 
 ```sh
@@ -80,10 +80,11 @@ project summaries and the 10 most recent scan entries.
 
 ## Local workflow
 
-From the project you want to inspect, run `forge login` and authorize the CLI
-in your browser. This connects the workspace to your verified Supabase user
-ID. The CLI stores no Supabase passwords or tokens. If the command started the
-preview server, keep that terminal open. In a second terminal in the same project:
+From the project you want to inspect, run `forge login`. It opens
+<https://forge-command-demo.vercel.app> and reuses an existing browser session.
+The CLI connects the workspace to your verified Supabase user ID and exits.
+It stores no Supabase passwords or tokens and does not start Next.js.
+From the same terminal:
 
 ```sh
 forge scan

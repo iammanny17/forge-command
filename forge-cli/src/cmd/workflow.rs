@@ -4,7 +4,7 @@ use std::fs::{self, OpenOptions};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::{Host, Url};
@@ -123,65 +123,7 @@ fn local_client(timeout: Duration) -> Result<Client, String> {
         .map_err(|error| error.to_string())
 }
 
-#[derive(Serialize, Deserialize)]
-struct LoginTicket {
-    expires_at_ms: u128,
-    #[serde(default)]
-    approved: bool,
-}
-
-fn cli_sign_in(
-    reports: &Path,
-    no_open: bool,
-    mut server: Option<&mut Child>,
-) -> Result<(), String> {
-    let id = super::scan::new_id()?;
-    let ticket = reports.join("cli-login").join(format!("{id}.json"));
-    let lifetime = Duration::from_secs(600);
-    let expires_at_ms = (SystemTime::now() + lifetime)
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| error.to_string())?
-        .as_millis();
-    write_report(
-        &ticket,
-        &LoginTicket {
-            expires_at_ms,
-            approved: false,
-        },
-    )?;
-    let url = format!("{PREVIEW_ORIGIN}/cli-login/start?ticket={id}");
-    println!("Connect the CLI in your browser: {url}");
-    if !no_open {
-        open_browser(&url);
-    }
-    let deadline = Instant::now() + lifetime;
-    let result = (|| {
-        while Instant::now() < deadline {
-            let receipt = fs::read(&ticket).map_err(|error| error.to_string())?;
-            let receipt: LoginTicket =
-                serde_json::from_slice(&receipt).map_err(|error| error.to_string())?;
-            if receipt.approved {
-                println!("Signed in. This workspace is connected to your Forge account.");
-                return Ok(());
-            }
-            if let Some(child) = server.as_deref_mut() {
-                if child
-                    .try_wait()
-                    .map_err(|error| error.to_string())?
-                    .is_some()
-                {
-                    return Err("the preview server exited during sign-in".into());
-                }
-            }
-            thread::sleep(Duration::from_millis(300));
-        }
-        Err("CLI sign-in expired. Run forge login again.".into())
-    })();
-    let _ = fs::remove_file(ticket);
-    result
-}
-
-pub fn preview(login: bool, no_open: bool) -> Result<(), String> {
+pub fn preview(no_open: bool) -> Result<(), String> {
     let app = std::env::var_os("FORGE_PREVIEW_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../forge-webapp"));
@@ -203,9 +145,6 @@ pub fn preview(login: bool, no_open: bool) -> Result<(), String> {
     if let Some(marker) = preview_marker(&client) {
         if marker.project != project {
             return Err("the preview port is already in use by a different Forge project".into());
-        }
-        if login {
-            return cli_sign_in(&reports, no_open, None);
         }
         println!("Forge preview: {url}");
         if !no_open {
@@ -235,8 +174,7 @@ pub fn preview(login: bool, no_open: bool) -> Result<(), String> {
         .map_err(|error| format!("could not start Next.js: {error}"))?;
     println!("Forge preview: {url}");
     let deadline = Instant::now() + Duration::from_secs(45);
-    let mut ready = false;
-    while (login || !no_open) && Instant::now() < deadline {
+    while !no_open && Instant::now() < deadline {
         if child
             .try_wait()
             .map_err(|error| error.to_string())?
@@ -247,22 +185,10 @@ pub fn preview(login: bool, no_open: bool) -> Result<(), String> {
         if preview_marker(&client)
             .is_some_and(|marker| marker.project == project && marker.launch == launch_id)
         {
-            ready = true;
-            if !login {
-                open_browser(&url);
-            }
+            open_browser(&url);
             break;
         }
         thread::sleep(Duration::from_millis(300));
-    }
-    if login {
-        if !ready {
-            eprintln!("Forge preview did not become ready. Retry forge login after it starts.");
-        } else if let Err(error) = cli_sign_in(&reports, no_open, Some(&mut child)) {
-            eprintln!("forge: {error}");
-        } else {
-            println!("The preview is running. Press Ctrl-C to stop it.");
-        }
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     if status.success() {
@@ -290,7 +216,7 @@ fn preview_marker(client: &Client) -> Option<PreviewMarker> {
         .and_then(|body| serde_json::from_str(&body).ok())
 }
 
-fn open_browser(url: &str) {
+pub(super) fn open_browser(url: &str) {
     let mut command = if cfg!(target_os = "macos") {
         Command::new("open")
     } else if cfg!(target_os = "windows") {

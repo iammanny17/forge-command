@@ -23,3 +23,8 @@ button { background: #b4f4cd; color: #14241b; cursor: pointer; font-weight: 650;
 button.secondary { background: transparent; color: #edf5ef; }
 :focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .login a { color: #b4f4cd; }
+.install a, .account-actions a { color: #b4f4cd; }
+.install h2 { margin-top: 2rem; }
+.install pre { overflow-x: auto; padding: 1rem; background: #1a2720; border: 1px solid #405449; border-radius: .55rem; }
+.install pre code { overflow-wrap: normal; }
+.account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }

@@ -29,7 +29,7 @@ enum TopCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Open local Supabase sign-in in the browser
+    /// Sign in to hosted Forge in your browser
     Login {
         #[arg(long)]
         no_open: bool,
@@ -88,8 +88,8 @@ fn main() {
     let cli = Cli::parse();
     let result = (|| -> Result<(), String> {
         match &cli.command {
-            TopCommand::Login { no_open } => return cmd::workflow::preview(true, *no_open),
-            TopCommand::Preview { no_open } => return cmd::workflow::preview(false, *no_open),
+            TopCommand::Login { no_open } => return cmd::login::run(*no_open),
+            TopCommand::Preview { no_open } => return cmd::workflow::preview(*no_open),
             TopCommand::Ptest { url, json } => return cmd::workflow::ptest(url, *json),
             _ => {}
         }
