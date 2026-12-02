@@ -2,5 +2,7 @@
 .next*
 .forge/
 node_modules/
-examples/
-supabase/
+/examples/
+/forge-webapp/examples/
+/supabase/
+/forge-webapp/supabase/
