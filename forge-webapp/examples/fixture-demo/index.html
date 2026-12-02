@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge | Fixture scanner</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111916; color: #ecf6ee; font: 1rem/1.55 system-ui, sans-serif; }
+  main { max-width: 58rem; margin: auto; padding: clamp(2rem, 7vw, 6rem) 1.25rem; }
+  header { border-bottom: 1px solid #45594b; padding-bottom: 2rem; }
+  h1 { font-size: clamp(3rem, 9vw, 6rem); letter-spacing: -.08em; line-height: 1; margin: 0; }
+  h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+  p { margin: .75rem 0; color: #c2d4c6; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
+  button { font: inherit; font-weight: 650; padding: .65rem 1rem; border-radius: .4rem; border: 1px solid #8fd7ab; color: #e4faea; background: transparent; cursor: pointer; }
+  button:first-child { background: #b4f4cd; color: #11241a; }
+  button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #status { margin: 1.5rem 0 1rem; }
+  article { border: 1px solid #45594b; border-radius: .5rem; background: #1a2720; padding: 1rem 1.25rem; margin-bottom: .75rem; }
+  code { color: #b4f4cd; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Forge</h1>
+    <p>Run static analysis on a bundled Python fixture and inspect the findings.</p>
+    <div class="actions">
+      <button type="button" data-fixture="vulnerable">Scan vulnerable fixture</button>
+      <button type="button" data-fixture="secure">Scan secure fixture</button>
+    </div>
+  </header>
+  <p id="status" role="status">Choose a fixture to scan.</p>
+  <section id="findings" aria-label="Scan findings"></section>
+</main>
+<script>
+  const buttons = [...document.querySelectorAll("button[data-fixture]")];
+  const status = document.querySelector("#status");
+  const findings = document.querySelector("#findings");
+
+  function element(tag, content) {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    return node;
+  }
+
+  async function scan(fixture) {
+    buttons.forEach(button => { button.disabled = true; });
+    findings.replaceChildren();
+    status.textContent = `Scanning the ${fixture} fixture…`;
+    try {
+      const response = await fetch(`/api/scan/${fixture}`);
+      const report = await response.json();
+      if (!response.ok) throw new Error(report.error);
+      status.textContent = `${fixture === "secure" ? "Secure" : "Vulnerable"} fixture · ${report.findings.length} findings · ${report.files_scanned} scanned · ${report.files_skipped} skipped · ${report.parse_errors} parse errors`;
+      for (const finding of report.findings) {
+        const card = document.createElement("article");
+        card.append(
+          element("h2", finding.title),
+          element("code", `${finding.severity.toUpperCase()} · ${finding.id} · ${finding.location}`),
+          element("p", finding.detail),
+          element("p", finding.remediation),
+        );
+        findings.append(card);
+      }
+    } catch {
+      status.textContent = "Forge could not complete the scan. Try again.";
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+
+  buttons.forEach(button => button.addEventListener("click", () => scan(button.dataset.fixture)));
+</script>
+</body>
+</html>

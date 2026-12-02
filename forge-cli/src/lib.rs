@@ -106,9 +106,29 @@ impl Default for GovernanceConfig {
     }
 }
 pub fn load_config(path: &Path) -> Result<Config, String> {
-    if !path.exists() {
-        return Ok(Config::default());
+    Ok(read_config(path).transpose()?.unwrap_or_default())
+}
+
+pub fn load_cli_config(path: Option<&Path>) -> Result<Config, String> {
+    if let Some(path) = path {
+        return read_config(path)
+            .ok_or_else(|| format!("config {}: file not found", path.display()))?;
     }
-    let contents = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_yaml::from_str(&contents).map_err(|e| format!("config {}: {e}", path.display()))
+
+    for name in [".forgerc.yaml", ".forgec.yaml"] {
+        if let Some(config) = read_config(Path::new(name)) {
+            return config;
+        }
+    }
+    Ok(Config::default())
+}
+
+fn read_config(path: &Path) -> Option<Result<Config, String>> {
+    let result = match std::fs::read_to_string(path) {
+        Ok(contents) => serde_yaml::from_str(&contents)
+            .map_err(|error| format!("config {}: {error}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => Err(format!("config {}: {error}", path.display())),
+    };
+    Some(result)
 }

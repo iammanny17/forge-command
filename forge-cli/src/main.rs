@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use forge_command::{cmd, load_config};
+use forge_command::{cmd, load_cli_config};
 use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
@@ -8,13 +8,37 @@ use std::path::PathBuf;
     about = "Local-first developer security assessments"
 )]
 struct Cli {
-    #[arg(long, global = true, default_value = ".forgerc.yaml")]
-    config: PathBuf,
+    /// Configuration file (defaults to .forgerc.yaml, then .forgec.yaml, if present)
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     command: TopCommand,
 }
 #[derive(Subcommand)]
 enum TopCommand {
+    /// Scan source code and save the latest report for the preview
+    Scan {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check a local HTTP service with one HEAD request
+    Ptest {
+        url: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open local Supabase sign-in in the browser
+    Login {
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Open the latest local reports in the browser
+    Preview {
+        #[arg(long)]
+        no_open: bool,
+    },
     Run {
         #[command(subcommand)]
         action: RunCommand,
@@ -63,8 +87,18 @@ enum PolicyCommand {
 fn main() {
     let cli = Cli::parse();
     let result = (|| -> Result<(), String> {
-        let cfg = load_config(&cli.config)?;
+        match &cli.command {
+            TopCommand::Login { no_open } => return cmd::workflow::preview(true, *no_open),
+            TopCommand::Preview { no_open } => return cmd::workflow::preview(false, *no_open),
+            TopCommand::Ptest { url, json } => return cmd::workflow::ptest(url, *json),
+            _ => {}
+        }
+        let cfg = load_cli_config(cli.config.as_deref())?;
         match cli.command {
+            TopCommand::Scan { path, json } => cmd::scan::run(&path, &cfg.scan, json),
+            TopCommand::Login { .. } | TopCommand::Preview { .. } | TopCommand::Ptest { .. } => {
+                unreachable!()
+            }
             TopCommand::Run {
                 action: RunCommand::Scan { path, json },
             } => cmd::scan::run(&path, &cfg.scan, json),

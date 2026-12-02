@@ -1,0 +1,21 @@
+project_id = "forge-local"
+
+[api]
+enabled = true
+port = 55321
+
+[db]
+port = 55322
+
+[studio]
+enabled = true
+port = 55323
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:38765"
+enable_signup = true
+additional_redirect_urls = ["http://127.0.0.1:38765/auth/confirm"]
+
+[auth.email]
+enable_confirmations = true

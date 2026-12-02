@@ -1,0 +1,6 @@
+.env*
+.next*
+.forge/
+node_modules/
+examples/
+supabase/
