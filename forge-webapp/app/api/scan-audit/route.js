@@ -5,6 +5,22 @@ import { verifiedOwner } from "../../auth";
 const batchSize = 50;
 const counts = ["files_scanned", "files_skipped", "parse_errors", "critical", "high", "medium", "low", "info"];
 const id = /^[0-9a-f]{32}$/;
+const allowedHealth = new Set(["Critical", "Improvement Needed", "Launch Ready"]);
+const allowedGrades = new Set(["A", "B", "C", "F", "N"]);
+
+function sanitizeProjectName(raw) {
+  if (typeof raw !== "string") return null;
+  const clean = raw.replace(/[/\\]/g, "").trim().slice(0, 120);
+  return clean || null;
+}
+
+function sanitizeTestsRun(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(item => typeof item === "string" && item.trim().length > 0)
+    .slice(0, 24)
+    .map(item => item.trim().slice(0, 120));
+}
 
 function decodeEntry(body, scanId) {
   const entry = JSON.parse(body);
@@ -15,12 +31,49 @@ function decodeEntry(body, scanId) {
       entry.parse_errors > entry.files_scanned) {
     throw new Error("Invalid scan audit event");
   }
-  return {
+  const base = {
     scan_id: scanId,
     project_id: entry.project_id,
     completed_at_ms: entry.completed_at_ms,
     ...Object.fromEntries(counts.map(field => [field, entry[field]])),
   };
+  const extended = {};
+  const projectName = sanitizeProjectName(entry.project_name);
+  if (projectName) extended.project_name = projectName;
+  const testsRun = sanitizeTestsRun(entry.tests_run);
+  if (testsRun.length) extended.tests_run = testsRun;
+  if (allowedHealth.has(entry.health_status)) extended.health_status = entry.health_status;
+  if (Number.isInteger(entry.risk_score) && entry.risk_score >= 0 && entry.risk_score <= 100) {
+    extended.risk_score = entry.risk_score;
+  }
+  if (allowedGrades.has(entry.risk_grade)) extended.risk_grade = entry.risk_grade;
+
+  return { base, extended };
+}
+
+async function upsertAuditBatch(client, ownerId, pending) {
+  const hasExtended = pending.some(({ row }) => Object.keys(row.extended).length > 0);
+  if (hasExtended) {
+    const fullRows = pending.map(({ row }) => ({
+      ...row.base,
+      ...row.extended,
+      owner_id: ownerId,
+    }));
+    const first = await client.from("forge_scan_audit").upsert(
+      fullRows,
+      { onConflict: "owner_id,scan_id", ignoreDuplicates: true },
+    ).abortSignal(AbortSignal.timeout(8000));
+    if (!first.error) return null;
+    // Fall back to base schema if hosted Supabase hasn't applied the extended columns migration yet.
+    const fallbackStatus = first.status ?? 0;
+    if (fallbackStatus < 400 || fallbackStatus >= 500) return first.error;
+  }
+  const baseRows = pending.map(({ row }) => ({ ...row.base, owner_id: ownerId }));
+  const second = await client.from("forge_scan_audit").upsert(
+    baseRows,
+    { onConflict: "owner_id,scan_id", ignoreDuplicates: true },
+  ).abortSignal(AbortSignal.timeout(8000));
+  return second.error ?? null;
 }
 
 export async function POST(request) {
@@ -53,10 +106,7 @@ export async function POST(request) {
     }))).filter(Boolean);
 
     if (pending.length) {
-      const { error } = await owner.client.from("forge_scan_audit").upsert(
-        pending.map(({ row }) => ({ ...row, owner_id: owner.user.id })),
-        { onConflict: "owner_id,scan_id", ignoreDuplicates: true },
-      ).abortSignal(AbortSignal.timeout(8000));
+      const error = await upsertAuditBatch(owner.client, owner.user.id, pending);
       if (error) return Response.json({}, { status: 503 });
 
       await Promise.all(pending.map(({ path }) => unlink(path).catch(error => {

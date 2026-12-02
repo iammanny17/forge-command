@@ -1,5 +1,6 @@
 pub mod grade;
 pub mod login;
+pub mod logout;
 pub mod ptest;
 pub mod scan;
 pub mod workflow;

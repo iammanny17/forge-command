@@ -3,11 +3,14 @@
 body { margin: 0; background: #111916; color: #edf5ef; font: 1rem/1.55 system-ui, sans-serif; }
 main { max-width: 62rem; margin: auto; padding: clamp(2rem, 7vw, 5rem) 1.25rem; }
 header { display: flex; align-items: end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-h1 { margin: .2rem 0 1rem; font-size: clamp(2.4rem, 7vw, 5rem); line-height: 1; letter-spacing: -.065em; }
+h1 { margin: .2rem 0 1rem; font-size: clamp(2.2rem, 6vw, 4.4rem); line-height: 1; letter-spacing: -.05em; }
 h2 { font-size: 1.25rem; margin: .45rem 0; }
+h3 { font-size: 1.1rem; margin: .25rem 0; }
+a { color: #b4f4cd; }
 .eyebrow, .rule { color: #b1d9bf; font: .9rem/1.5 ui-monospace, monospace; }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .6rem; }
-.metrics div, article, .http { background: #1a2720; border: 1px solid #405449; border-radius: .55rem; padding: 1rem; }
+.muted { color: #b6c8bc; margin: .25rem 0 .75rem; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .6rem; margin-top: 1rem; }
+.metrics div, article, .http, .project-card { background: #1a2720; border: 1px solid #405449; border-radius: .55rem; padding: 1rem; }
 dt { color: #c2d4c6; }
 dd { margin: 0; font-size: 2rem; font-weight: 650; }
 article, .http { margin-top: .75rem; }
@@ -18,13 +21,32 @@ code { color: #b4f4cd; overflow-wrap: anywhere; }
 .login { max-width: 32rem; }
 .login form, label { display: grid; gap: .45rem; }
 .login form { gap: 1rem; }
-input, button { font: inherit; border: 1px solid #78aa89; border-radius: .35rem; padding: .55rem .75rem; }
-button { background: #b4f4cd; color: #14241b; cursor: pointer; font-weight: 650; }
+input, button, .button-link { font: inherit; border: 1px solid #78aa89; border-radius: .35rem; padding: .55rem .75rem; }
+button, .button-link { background: #b4f4cd; color: #14241b; cursor: pointer; font-weight: 650; text-decoration: none; display: inline-block; }
 button.secondary { background: transparent; color: #edf5ef; }
 :focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .login a { color: #b4f4cd; }
 .install a, .account-actions a { color: #b4f4cd; }
+.account-actions .button-link { color: #14241b; }
 .install h2 { margin-top: 2rem; }
 .install pre { overflow-x: auto; padding: 1rem; background: #1a2720; border: 1px solid #405449; border-radius: .55rem; }
 .install pre code { overflow-wrap: normal; }
 .account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .85rem; margin-top: .75rem; }
+.project-card { display: block; text-decoration: none; color: inherit; transition: border-color .15s ease, transform .15s ease; }
+.project-card:hover { border-color: #b4f4cd; transform: translateY(-2px); }
+.project-card-top { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.project-meta { font-size: .9rem; color: #b6c8bc; margin: .4rem 0 0; }
+.health-badge { display: inline-flex; align-items: center; padding: .2rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
+.health-badge.large { font-size: .95rem; padding: .4rem .9rem; }
+.health-badge[data-health="critical"] { background: #4b1d1b; color: #ffd4ce; border-color: #d96b62; }
+.health-badge[data-health="warning"] { background: #463513; color: #ffe7a8; border-color: #d4a644; }
+.health-badge[data-health="ready"] { background: #173d29; color: #b4f4cd; border-color: #62c48c; }
+.test-tags { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; padding: 0; margin: .65rem 0 0; }
+.test-tags li { font: .78rem/1.3 ui-monospace, monospace; background: #111916; border: 1px solid #354b3e; color: #cfe6d6; border-radius: .3rem; padding: .2rem .45rem; }
+.runs-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .75rem; }
+.run-item { padding: .8rem; border: 1px solid #33463b; border-radius: .45rem; background: #141f19; }
+.run-head { display: flex; justify-content: space-between; gap: .75rem; color: #b4f4cd; font-size: .9rem; }
+.run-item p { margin: .35rem 0 0; }
+.breadcrumb { margin: 0 0 .5rem; }

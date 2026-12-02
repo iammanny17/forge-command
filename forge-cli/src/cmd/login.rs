@@ -5,7 +5,7 @@ use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
 use url::Url;
@@ -41,11 +41,12 @@ fn save_account(account: &Account, state: &str) -> Result<(), String> {
 }
 
 fn callback_code(stream: &TcpStream, state: &str) -> Option<String> {
-    stream.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
+    // Accepted sockets inherit O_NONBLOCK from the non-blocking listener on macOS/BSD.
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut reader = BufReader::new(stream.take(4096));
     let mut line = String::new();
-    BufReader::new(stream.take(4096))
-        .read_line(&mut line)
-        .ok()?;
+    reader.read_line(&mut line).ok()?;
     let mut parts = line.split_ascii_whitespace();
     if parts.next()? != "GET" {
         return None;
@@ -54,7 +55,7 @@ fn callback_code(stream: &TcpStream, state: &str) -> Option<String> {
     if !target.starts_with("/callback?") {
         return None;
     }
-    let url = Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
+    let url = Url::parse(&format!("{HOSTED_ORIGIN}{target}")).ok()?;
     if url.query_pairs().find(|(key, _)| key == "state")?.1 != state {
         return None;
     }
@@ -62,13 +63,19 @@ fn callback_code(stream: &TcpStream, state: &str) -> Option<String> {
     (!code.is_empty() && code.len() <= 2048).then(|| code.into_owned())
 }
 
-fn respond(stream: &mut TcpStream, status: &str, message: &str) {
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+fn respond(stream: &mut TcpStream, status: &str, location: Option<&str>, message: &str) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let location_header = location
+        .map(|loc| format!("Location: {loc}\r\n"))
+        .unwrap_or_default();
     let _ = write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{message}",
+        "HTTP/1.1 {status}\r\n{location_header}Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{message}",
         message.len()
     );
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Write);
 }
 
 pub fn run(no_open: bool) -> Result<(), String> {
@@ -104,6 +111,7 @@ pub fn run(no_open: bool) -> Result<(), String> {
             respond(
                 &mut stream,
                 "400 Bad Request",
+                None,
                 "Invalid Forge sign-in callback.",
             );
             continue;
@@ -124,17 +132,62 @@ pub fn run(no_open: bool) -> Result<(), String> {
             respond(
                 &mut stream,
                 "400 Bad Request",
+                None,
                 "Forge could not finish sign-in. Check your terminal.",
             );
             return Err(error);
         }
+        let dashboard = format!("{HOSTED_ORIGIN}/");
         respond(
             &mut stream,
-            "200 OK",
-            "Signed in to Forge. You can close this tab and return to your terminal.",
+            "303 See Other",
+            Some(&dashboard),
+            "Signed in to Forge. Redirecting to the Forge dashboard...",
         );
         println!("Signed in. This workspace is connected to your Forge account.");
         return Ok(());
     }
     Err("Forge sign-in expired. Run forge login again.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::callback_code;
+    use std::io::Write;
+    use std::net::{TcpListener, TcpStream};
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn callback_code_waits_for_delayed_write_from_nonblocking_listener() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let client = thread::spawn(move || {
+            let mut sock = TcpStream::connect(addr).unwrap();
+            thread::sleep(Duration::from_millis(50));
+            write!(
+                sock,
+                "GET /callback?code=abc.xyz&state=state123 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+            )
+            .unwrap();
+        });
+
+        let stream = loop {
+            match listener.accept() {
+                Ok((s, _)) => break s,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("accept failed: {e}"),
+            }
+        };
+
+        assert_eq!(
+            callback_code(&stream, "state123").as_deref(),
+            Some("abc.xyz")
+        );
+        client.join().unwrap();
+    }
 }

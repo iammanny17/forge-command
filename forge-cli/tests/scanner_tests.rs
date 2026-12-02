@@ -293,3 +293,83 @@ fn dast_detects_sqli_error_and_runs_bounded_stress_burst() {
     assert!(report.confirmed_categories.contains(&"sqli".to_string()));
     assert_eq!(report.stress.unwrap().total_requests, 10);
 }
+
+#[test]
+fn logout_disconnects_workspace_and_preserves_reports() {
+    let dir = std::env::temp_dir().join(format!("forge-logout-test-{}", std::process::id()));
+    let forge_dir = dir.join(".forge");
+    std::fs::create_dir_all(forge_dir.join("cli-login")).unwrap();
+    std::fs::write(
+        forge_dir.join("account.json"),
+        r#"{"user_id":"u1","provider":"https://example.supabase.co"}"#,
+    )
+    .unwrap();
+    std::fs::write(forge_dir.join("scan.json"), "{}").unwrap();
+    std::fs::write(forge_dir.join("cli-login/ticket.json"), "{}").unwrap();
+
+    let first = Command::new(env!("CARGO_BIN_EXE_forge"))
+        .current_dir(&dir)
+        .arg("logout")
+        .output()
+        .expect("run forge logout");
+    assert!(first.status.success());
+    assert!(String::from_utf8_lossy(&first.stdout).contains("Signed out."));
+    assert!(!forge_dir.join("account.json").exists());
+    assert!(!forge_dir.join("cli-login").exists());
+    assert!(forge_dir.join("scan.json").exists());
+
+    let second = Command::new(env!("CARGO_BIN_EXE_forge"))
+        .current_dir(&dir)
+        .args(["logout", "--json"])
+        .output()
+        .expect("run idempotent forge logout");
+    assert!(second.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
+    assert_eq!(json["signed_out"], true);
+    assert_eq!(json["was_connected"], false);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scan_records_project_metadata_health_and_tests_run() {
+    let dir = std::env::temp_dir().join(format!("forge-meta-test-{}", std::process::id()));
+    let app_dir = dir.join("my_sample_project");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::write(
+        app_dir.join("app.py"),
+        "def f(conn, req):\n    return conn.execute(f\"SELECT * FROM t WHERE id={req.args['id']}\")\n",
+    )
+    .unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_forge"))
+        .current_dir(&dir)
+        .args(["scan", app_dir.to_str().unwrap(), "--json"])
+        .output()
+        .expect("run forge scan");
+    assert!(out.status.success());
+
+    let meta: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".forge/project-meta.json")).unwrap())
+            .unwrap();
+    assert_eq!(meta["project_name"], "my_sample_project");
+
+    let runs: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".forge/test-runs.json")).unwrap()).unwrap();
+    assert_eq!(runs[0]["kind"], "SAST");
+    assert!(runs[0]["tests_run"].as_array().unwrap().len() >= 5);
+
+    let audit_file = std::fs::read_dir(dir.join(".forge/scan-audit"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let audit: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(audit_file).unwrap()).unwrap();
+    assert_eq!(audit["project_name"], "my_sample_project");
+    assert_eq!(audit["health_status"], "Improvement Needed");
+    assert_eq!(audit["risk_grade"], "B");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -76,6 +76,11 @@ enum TopCommand {
         #[arg(long)]
         no_open: bool,
     },
+    /// Disconnect this workspace from your Forge account
+    Logout {
+        #[arg(long)]
+        json: bool,
+    },
     /// Open your hosted Forge dashboard
     Preview {
         /// Open detailed local results and sync pending scan summaries
@@ -146,6 +151,7 @@ fn run() -> Result<(), CliError> {
         TopCommand::Login { no_open } => {
             return cmd::login::run(*no_open).map_err(CliError::General)
         }
+        TopCommand::Logout { json } => return cmd::logout::run(*json).map_err(CliError::General),
         TopCommand::Preview { local, no_open } => {
             return cmd::workflow::preview(*local, *no_open).map_err(CliError::General)
         }
@@ -205,7 +211,9 @@ fn run() -> Result<(), CliError> {
             println!("ALLOW: policy checks passed");
             Ok(())
         }
-        TopCommand::Login { .. } | TopCommand::Preview { .. } => unreachable!(),
+        TopCommand::Login { .. } | TopCommand::Logout { .. } | TopCommand::Preview { .. } => {
+            unreachable!()
+        }
     }
 }
 

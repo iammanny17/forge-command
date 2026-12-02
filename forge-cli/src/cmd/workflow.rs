@@ -15,6 +15,29 @@ pub(super) fn report_dir() -> PathBuf {
     PathBuf::from(".forge")
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct TestRunRecord {
+    pub run_id: String,
+    pub kind: String,
+    pub completed_at_ms: u128,
+    pub target: String,
+    pub tests_run: Vec<String>,
+    pub findings_count: usize,
+    pub summary: String,
+}
+
+pub(super) fn append_test_run(record: TestRunRecord) -> Result<(), String> {
+    let path = report_dir().join("test-runs.json");
+    let mut history: Vec<TestRunRecord> = match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    history.insert(0, record);
+    history.truncate(50);
+    write_report(&path, &history)
+}
+
 fn unique_suffix() -> String {
     format!(
         "{}-{}",

@@ -42,6 +42,8 @@ class SupabaseFixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/auth/v1/user" and self.headers.get("Authorization") == "Bearer " + self.server.token:
             self.reply(USER)
+        elif self.path.startswith("/rest/v1/forge_scan_audit") and self.headers.get("Authorization") == "Bearer " + self.server.token:
+            self.reply(list(self.rows.values()))
         else:
             self.reply({"message": "unauthorized"}, 401)
 
@@ -164,8 +166,19 @@ class AuditIntegration(unittest.TestCase):
         self.assertEqual(sorted(row["high"] for row in rows), [0, 2])
         self.assertEqual(len({row["project_id"] for row in rows}), 1)
         allowed = {"owner_id", "scan_id", "project_id", "completed_at_ms", "files_scanned",
-                   "files_skipped", "parse_errors", "critical", "high", "medium", "low", "info"}
+                   "files_skipped", "parse_errors", "critical", "high", "medium", "low", "info",
+                   "project_name", "tests_run", "health_status", "risk_score", "risk_grade"}
         self.assertTrue(all(set(row) == allowed and row["owner_id"] == USER["id"] for row in rows))
+        self.assertEqual(sorted(row["project_name"] for row in rows), ["secure_app", "vulnerable_app"])
+        self.assertEqual(sorted(row["health_status"] for row in rows), ["Improvement Needed", "Launch Ready"])
+
+        project_id = rows[0]["project_id"]
+        with urlopen(Request(f"{BASE}/api/projects/{project_id}/download", headers={"Cookie": cookie}), timeout=10) as dl:
+            self.assertIn("attachment; filename=", dl.headers.get("Content-Disposition", ""))
+            bundle = json.load(dl)
+            self.assertEqual(bundle["project_id"], project_id)
+            self.assertIn("local_latest_scan", bundle)
+            self.assertIn("local_recent_test_runs", bundle)
 
 
 if __name__ == "__main__":
