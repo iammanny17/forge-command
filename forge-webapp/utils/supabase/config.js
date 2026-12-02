@@ -5,7 +5,11 @@ export function publicConfig() {
 }
 
 export function serverConfig() {
-  const settings = publicConfig() ?? {
+  const runtimeOverride = process.env.VERCEL !== "1" &&
+    process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY
+    ? { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY }
+    : null;
+  const settings = runtimeOverride ?? publicConfig() ?? {
     url: process.env.SUPABASE_URL,
     key: process.env.SUPABASE_PUBLISHABLE_KEY,
   };

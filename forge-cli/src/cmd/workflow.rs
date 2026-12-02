@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use url::{Host, Url};
 
 const PREVIEW_ORIGIN: &str = "http://127.0.0.1:38765";
 
@@ -25,10 +24,6 @@ fn unique_suffix() -> String {
             .unwrap_or_default()
             .as_nanos()
     )
-}
-
-fn save_report(name: &str, report: &impl Serialize) -> Result<(), String> {
-    write_report(&report_dir().join(name), report)
 }
 
 pub(super) fn write_report(path: &Path, report: &impl Serialize) -> Result<(), String> {
@@ -57,62 +52,6 @@ pub(super) fn write_report(path: &Path, report: &impl Serialize) -> Result<(), S
         let _ = fs::remove_file(&scratch);
     }
     result
-}
-
-#[derive(Serialize)]
-struct HttpCheck<'a> {
-    target: &'a str,
-    status: u16,
-    elapsed_ms: u128,
-}
-
-fn check_target(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw).map_err(|_| "provide an HTTP URL on IPv4 or IPv6 loopback")?;
-    let loopback = match url.host() {
-        Some(Host::Ipv4(address)) => address.is_loopback(),
-        Some(Host::Ipv6(address)) => address.is_loopback(),
-        _ => false,
-    };
-    if url.scheme() != "http"
-        || !loopback
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err(
-            "provide a plain HTTP loopback URL without credentials, query, or fragment".into(),
-        );
-    }
-    Ok(url)
-}
-
-pub fn ptest(raw: &str, json: bool) -> Result<(), String> {
-    let target = check_target(raw)?;
-    let client = local_client(Duration::from_secs(3))?;
-    let started = Instant::now();
-    let response = client
-        .head(target.clone())
-        .send()
-        .map_err(|error| error.to_string())?;
-    let report = HttpCheck {
-        target: target.as_str(),
-        status: response.status().as_u16(),
-        elapsed_ms: started.elapsed().as_millis(),
-    };
-    save_report("http-check.json", &report)?;
-    if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
-        );
-    } else {
-        crate::ui::reporter::banner("Local HTTP check");
-        println!("  Request   HEAD {}", report.target);
-        println!("  Status    HTTP {}", report.status);
-        println!("  Time      {} ms", report.elapsed_ms);
-    }
-    Ok(())
 }
 
 fn local_client(timeout: Duration) -> Result<Client, String> {
@@ -247,27 +186,5 @@ pub(super) fn open_browser(url: &str) {
         .is_ok_and(|s| s.success())
     {
         eprintln!("Open {url} in your browser.");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::check_target;
-
-    #[test]
-    fn http_check_accepts_only_literal_loopback_targets() {
-        for target in ["http://127.0.0.1:3000/health", "http://[::1]:3000/health"] {
-            assert!(check_target(target).is_ok(), "{target}");
-        }
-        for target in [
-            "https://127.0.0.1/",
-            "http://localhost/",
-            "http://192.0.2.1/",
-            "http://user@127.0.0.1/",
-            "http://127.0.0.1/?query",
-            "http://127.0.0.1/#fragment",
-        ] {
-            assert!(check_target(target).is_err(), "{target}");
-        }
     }
 }

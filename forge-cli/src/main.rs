@@ -1,6 +1,8 @@
-use clap::{Parser, Subcommand};
-use forge_command::{cmd, load_cli_config};
+use clap::{Args, Parser, Subcommand};
+use forge_command::{cmd, load_cli_config, load_governance_config, DastOptions};
+use std::io::Read;
 use std::path::PathBuf;
+
 #[derive(Parser)]
 #[command(
     name = "forge",
@@ -14,6 +16,46 @@ struct Cli {
     #[command(subcommand)]
     command: TopCommand,
 }
+
+#[derive(Args, Clone)]
+struct PtestArgs {
+    /// Plain HTTP URL on loopback or an allowlisted target
+    url: String,
+    #[arg(long)]
+    json: bool,
+    /// Target stress burst rate in requests per second (1..=500)
+    #[arg(long)]
+    rps: Option<usize>,
+    /// Total requests for bounded stress check (1..=1000)
+    #[arg(long)]
+    requests: Option<usize>,
+    /// Primary authorization header (e.g. "Authorization: Bearer ...") for IDOR checks
+    #[arg(long)]
+    auth_header: Option<String>,
+    /// Alternate-role authorization header for IDOR comparison
+    #[arg(long)]
+    alt_auth_header: Option<String>,
+    /// Enable LLM prompt-override canary probing
+    #[arg(long)]
+    llm_endpoint: bool,
+    /// Skip bounded concurrency stress check
+    #[arg(long)]
+    skip_stress: bool,
+}
+
+impl From<&PtestArgs> for DastOptions {
+    fn from(a: &PtestArgs) -> Self {
+        Self {
+            rps: a.rps,
+            requests: a.requests,
+            auth_header: a.auth_header.clone(),
+            alt_auth_header: a.alt_auth_header.clone(),
+            llm_endpoint: a.llm_endpoint,
+            skip_stress: a.skip_stress,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum TopCommand {
     /// Scan source code and save the latest report for the preview
@@ -23,17 +65,12 @@ enum TopCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Check a local HTTP service with one HEAD request
+    /// Probe a local or allowlisted HTTP service safely
     #[command(
         arg_required_else_help = true,
         after_help = "Example: forge ptest http://127.0.0.1:8000/health\nReplace the port and path with those of a service you have running locally."
     )]
-    Ptest {
-        /// Plain HTTP URL using a loopback IP address
-        url: String,
-        #[arg(long)]
-        json: bool,
-    },
+    Ptest(PtestArgs),
     /// Sign in to hosted Forge in your browser
     Login {
         #[arg(long)]
@@ -60,6 +97,7 @@ enum TopCommand {
         action: PolicyCommand,
     },
 }
+
 #[derive(Subcommand)]
 enum RunCommand {
     Scan {
@@ -68,12 +106,9 @@ enum RunCommand {
         #[arg(long)]
         json: bool,
     },
-    Ptest {
-        url: String,
-        #[arg(long)]
-        json: bool,
-    },
+    Ptest(PtestArgs),
 }
+
 #[derive(Subcommand)]
 enum GradeCommand {
     Risk {
@@ -83,6 +118,7 @@ enum GradeCommand {
         json: bool,
     },
 }
+
 #[derive(Subcommand)]
 enum PolicyCommand {
     Check {
@@ -90,55 +126,99 @@ enum PolicyCommand {
         file: Option<PathBuf>,
         #[arg(long)]
         command: Option<String>,
+        /// Proposed file content to inspect before write/commit
+        #[arg(long)]
+        content: Option<String>,
+        /// Read proposed file content from standard input
+        #[arg(long)]
+        stdin: bool,
     },
 }
-fn main() {
+
+enum CliError {
+    General(String),
+    PolicyDenied(String),
+}
+
+fn run() -> Result<(), CliError> {
     let cli = Cli::parse();
-    let result = (|| -> Result<(), String> {
-        match &cli.command {
-            TopCommand::Login { no_open } => return cmd::login::run(*no_open),
-            TopCommand::Preview { local, no_open } => {
-                return cmd::workflow::preview(*local, *no_open)
-            }
-            TopCommand::Ptest { url, json }
-            | TopCommand::Run {
-                action: RunCommand::Ptest { url, json },
-            } => return cmd::workflow::ptest(url, *json),
-            _ => {}
+    match &cli.command {
+        TopCommand::Login { no_open } => {
+            return cmd::login::run(*no_open).map_err(CliError::General)
         }
-        let cfg = load_cli_config(cli.config.as_deref())?;
-        match cli.command {
-            TopCommand::Scan { path, json } => cmd::scan::run(&path, &cfg.scan, json),
-            TopCommand::Login { .. } | TopCommand::Preview { .. } | TopCommand::Ptest { .. } => {
-                unreachable!()
-            }
-            TopCommand::Run {
-                action: RunCommand::Scan { path, json },
-            } => cmd::scan::run(&path, &cfg.scan, json),
-            TopCommand::Run {
-                action: RunCommand::Ptest { .. },
-            } => unreachable!(),
-            TopCommand::Grade {
-                action: GradeCommand::Risk { path, json },
-            } => cmd::grade::run(&path, &cfg.scan, json),
-            TopCommand::Policy {
-                action: PolicyCommand::Check { file, command },
-            } => {
-                if file.is_none() && command.is_none() {
-                    return Err("specify --file and/or --command".into());
-                }
-                forge_command::governance::check(
-                    file.as_deref(),
-                    command.as_deref(),
-                    &cfg.governance,
-                )?;
-                println!("ALLOW: policy checks passed");
-                Ok(())
-            }
+        TopCommand::Preview { local, no_open } => {
+            return cmd::workflow::preview(*local, *no_open).map_err(CliError::General)
         }
-    })();
-    if let Err(e) = result {
-        eprintln!("forge: {e}");
-        std::process::exit(1);
+        _ => {}
+    }
+
+    let cfg = load_cli_config(cli.config.as_deref()).map_err(CliError::General)?;
+    match cli.command {
+        TopCommand::Scan { path, json } => {
+            cmd::scan::run(&path, &cfg.scan, json).map_err(CliError::General)
+        }
+        TopCommand::Run {
+            action: RunCommand::Scan { path, json },
+        } => cmd::scan::run(&path, &cfg.scan, json).map_err(CliError::General),
+        TopCommand::Ptest(args)
+        | TopCommand::Run {
+            action: RunCommand::Ptest(args),
+        } => {
+            let opts = DastOptions::from(&args);
+            cmd::ptest::run(&args.url, &cfg.dast, &opts, args.json).map_err(CliError::General)
+        }
+        TopCommand::Grade {
+            action: GradeCommand::Risk { path, json },
+        } => cmd::grade::run(&path, &cfg.scan, json).map_err(CliError::General),
+        TopCommand::Policy {
+            action:
+                PolicyCommand::Check {
+                    file,
+                    command,
+                    content,
+                    stdin,
+                },
+        } => {
+            let gov_cfg = load_governance_config(cli.config.as_deref(), &cfg.governance)
+                .map_err(CliError::General)?;
+            let proposed = if stdin {
+                let mut buf = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut buf)
+                    .map_err(|e| CliError::General(e.to_string()))?;
+                Some(buf)
+            } else {
+                content
+            };
+            if file.is_none() && command.is_none() && proposed.is_none() {
+                return Err(CliError::General(
+                    "specify --file, --command, and/or --content/--stdin".into(),
+                ));
+            }
+            forge_command::governance::check_with_content(
+                file.as_deref(),
+                proposed.as_deref(),
+                command.as_deref(),
+                &gov_cfg,
+            )
+            .map_err(CliError::PolicyDenied)?;
+            println!("ALLOW: policy checks passed");
+            Ok(())
+        }
+        TopCommand::Login { .. } | TopCommand::Preview { .. } => unreachable!(),
+    }
+}
+
+fn main() {
+    match run() {
+        Ok(()) => {}
+        Err(CliError::PolicyDenied(e)) => {
+            eprintln!("forge: {e}");
+            std::process::exit(2);
+        }
+        Err(CliError::General(e)) => {
+            eprintln!("forge: {e}");
+            std::process::exit(1);
+        }
     }
 }

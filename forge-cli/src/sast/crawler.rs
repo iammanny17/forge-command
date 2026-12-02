@@ -1,6 +1,8 @@
 use crate::ScanConfig;
 use ignore::WalkBuilder;
 use std::path::{Path, PathBuf};
+
+/// Collects supported source files under `root`, honoring ignore rules and `cfg.exclude`.
 pub fn collect(root: &Path, cfg: &ScanConfig) -> Result<Vec<PathBuf>, String> {
     if !root.exists() {
         return Err(format!("path not found: {}", root.display()));
@@ -27,7 +29,24 @@ pub fn collect(root: &Path, cfg: &ScanConfig) -> Result<Vec<PathBuf>, String> {
         }
         if matches!(
             path.extension().and_then(|x| x.to_str()),
-            Some("py" | "js" | "jsx" | "ts" | "tsx" | "go" | "cpp" | "cc" | "cxx" | "hpp" | "h")
+            Some(
+                "py" | "js"
+                    | "jsx"
+                    | "ts"
+                    | "tsx"
+                    | "go"
+                    | "cpp"
+                    | "cc"
+                    | "cxx"
+                    | "hpp"
+                    | "h"
+                    | "java"
+                    | "cs"
+                    | "swift"
+                    | "kt"
+                    | "kts"
+                    | "rs"
+            )
         ) {
             files.push(path.to_path_buf());
         }

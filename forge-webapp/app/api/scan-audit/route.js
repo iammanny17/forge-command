@@ -24,7 +24,8 @@ function decodeEntry(body, scanId) {
 }
 
 export async function POST(request) {
-  if (request.headers.get("origin") !== "http://127.0.0.1:38765") {
+  const allowedOrigin = process.env.FORGE_WEB_ORIGIN || "http://127.0.0.1:38765";
+  if (request.headers.get("origin") !== allowedOrigin) {
     return Response.json({}, { status: 403 });
   }
   const owner = await verifiedOwner();

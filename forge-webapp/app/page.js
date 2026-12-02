@@ -31,12 +31,17 @@ export default async function Dashboard() {
   const { user, client } = account;
   const local = Boolean(process.env.FORGE_REPORT_DIR);
   const connected = local && await ownsWorkspace(account);
-  const [scan, check, project] = connected ? await Promise.all([
-    readReport("scan.json"), readReport("http-check.json"), readReport("project-id.json"),
-  ]) : [{}, {}, {}];
+  const [scan, check, ptest, grade, project] = connected ? await Promise.all([
+    readReport("scan.json"),
+    readReport("http-check.json"),
+    readReport("ptest.json"),
+    readReport("grade.json"),
+    readReport("project-id.json"),
+  ]) : [{}, {}, {}, {}, {}];
   const report = scan.data;
   const findings = Array.isArray(report?.findings) ? [...report.findings] : [];
   findings.sort((a, b) => severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity));
+  const dastFindings = Array.isArray(ptest.data?.findings) ? ptest.data.findings : [];
   return <main>
     <header>
       <div><p className="eyebrow">Project Forge</p><h1>{local ? "Security findings" : "Security dashboard"}</h1></div>
@@ -47,6 +52,11 @@ export default async function Dashboard() {
     </header>
     {local && !connected && <p>Signed in as {user.email}. Run <code>forge login</code> to connect this workspace, or <Link href="/cli-login">continue CLI sign-in</Link>.</p>}
     {!local && <p>View your synced project summaries and scan history. To sync a project, run <code>forge login</code> and <code>forge preview --local</code> in that project.</p>}
+    {connected && grade.data && <section className="http" aria-label="Risk posture grade">
+      <h2>Risk posture</h2>
+      <p><strong>Grade {grade.data.grade}</strong> · {grade.data.score}/100 · {grade.data.coverage_mode || "SAST"}</p>
+      <p>{grade.data.coverage_note}</p>
+    </section>}
     {connected && (report ? <>
       <dl className="metrics">
         <div><dt>Findings</dt><dd>{findings.length}</dd></div>
@@ -68,8 +78,18 @@ export default async function Dashboard() {
       <>Run <code>forge scan</code> in your project, then reload this page.</>}</p>)}
     <AuditHistory client={client} projectId={project.data} sync={connected} />
     {connected && <section className="http">
-      <h2>Local HTTP check</h2>
-      {check.data ? <p>HEAD <code>{check.data.target}</code> returned HTTP {check.data.status} in {check.data.elapsed_ms} ms.</p> :
+      <h2>Dynamic penetration test</h2>
+      {ptest.data ? <>
+        <p>Target <code>{ptest.data.target}</code> returned HTTP {ptest.data.baseline?.status} in {ptest.data.baseline?.elapsed_ms} ms.</p>
+        {ptest.data.stress && <p>Stress burst: {ptest.data.stress.success_count}/{ptest.data.stress.total_requests} OK at {ptest.data.stress.achieved_rps} req/s (target {ptest.data.stress.target_rps} req/s, p50={ptest.data.stress.p50_ms} ms, p95={ptest.data.stress.p95_ms} ms, HTTP 5xx={ptest.data.stress.error_5xx_count}).</p>}
+        {dastFindings.map((finding, index) => <article key={`${finding.id}-${index}`}>
+          <p className="rule"><span data-severity={finding.severity}>{finding.severity}</span> {finding.id}</p>
+          <h3>{finding.title}</h3>
+          <code>{finding.location}</code>
+          <p>{finding.detail}</p>
+          <p><strong>How to fix it</strong> {finding.remediation}</p>
+        </article>)}
+      </> : check.data ? <p>HEAD <code>{check.data.target}</code> returned HTTP {check.data.status} in {check.data.elapsed_ms} ms.</p> :
         <p>{check.failed ? "The HTTP report could not be read." :
           <>Run <code>forge ptest http://127.0.0.1:PORT/health</code> against your local service to add a result.</>}</p>}
     </section>}

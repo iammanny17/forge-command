@@ -1,0 +1,19 @@
+# Example .agent-governance.yaml for Project Forge
+allowed_paths:
+  - src
+  - tests
+  - app
+blocked_paths:
+  - .env
+  - .env.*
+  - '*.pem'
+  - '*.key'
+  - id_rsa
+  - id_ed25519
+blocked_commands:
+  - rm -rf
+  - git push --force
+  - curl | sh
+  - wget | sh
+scan_content: true
+rego_policies: []

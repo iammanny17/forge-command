@@ -14,9 +14,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
-ORIGIN = "http://127.0.0.1:38765"
 PORT = os.environ.get("FORGE_TEST_PORT", "38765")
 BASE = f"http://127.0.0.1:{PORT}"
+ORIGIN = BASE
 USER = {
     "id": "11111111-1111-4111-8111-111111111111",
     "email": "forge-ci@example.test",
@@ -95,6 +95,8 @@ class AuditIntegration(unittest.TestCase):
         self.assertEqual(len(original), 2)
         settings = dict(os.environ, NEXT_PUBLIC_SUPABASE_URL=auth_url,
                         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="fixture-key",
+                        SUPABASE_URL=auth_url,
+                        SUPABASE_PUBLISHABLE_KEY="fixture-key",
                         FORGE_WEB_ORIGIN=BASE, FORGE_REPORT_DIR=str(report_dir),
                         NEXT_TELEMETRY_DISABLED="1")
         webapp = Path(os.environ.get("FORGE_TEST_WEBAPP", ROOT / "forge-webapp"))
